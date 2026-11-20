@@ -13,6 +13,12 @@ class Restore extends Base\RestoreBase
 				self::importTable($this->FreePBX->Database, (string) $table, is_array($rows) ? $rows : []);
 			}
 		}
+		if (!empty($configs['tables'])) {
+			try {
+				$this->FreePBX->Openprov->service()->migrateNameSource(); // a 0.4 backup
+			} catch (\Throwable $e) {
+			}
+		}
 		if (!empty($configs['kvstore']) && is_array($configs['kvstore'])) {
 			$this->importKVStore($configs['kvstore']);
 			// A 0.1.x backup carries the 8443 vhost's port settings: migrate

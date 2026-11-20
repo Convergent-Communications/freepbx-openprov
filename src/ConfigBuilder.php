@@ -272,7 +272,6 @@ class ConfigBuilder
 			throw new \RuntimeException("Unknown model {$device['brand']}/{$device['model']}");
 		}
 		$s = $this->effectiveSettings($device, !$templateOnly);
-		$nameSource = ($s['name_source'] ?? 'extension') === 'user' ? 'user' : 'extension';
 		$lines = $this->store->lines($device['id']);
 		$vpnClient = $this->vpnClient($device, $s, $lines);
 		$network = $this->defaultNetwork((string) ($s['prov_network'] ?? 'auto'));
@@ -334,6 +333,13 @@ class ConfigBuilder
 		$portFor = fn(string $transport = '') => $fixedPort !== '' ? $fixedPort : (string) $this->pbx->pjsipPort($proto, $transport, $sipNetwork === 'external');
 		$sipPort = $portFor();
 		$accountFormat = (string) ($s['account_label_format'] ?? '{ext}');
+		$labelFormat = (string) ($s['label_format'] ?? '{name}');
+		// Not migrated yet (a 0.4 backup restored as-is): name_source = 'user'.
+		$legacyUser = ($s['name_source'] ?? '') === 'user';
+		if ($legacyUser) {
+			$accountFormat = Util::userNameFormat($accountFormat);
+			$labelFormat = Util::userNameFormat($labelFormat);
+		}
 
 		$accounts = [];
 		$primaryExt = '';
@@ -360,11 +366,11 @@ class ConfigBuilder
 			if ($primaryExt === '') {
 				$primaryExt = $l['extension'];
 			}
-			$np = $this->pbx->nameParts($l['extension'], $nameSource) ?? ['name' => '', 'first' => null, 'last' => null];
-			$name = $np['name'];
+			$np = $this->pbx->nameParts($l['extension']) ?? [];
+			$name = (string) ($legacyUser ? ($np['user_name'] ?? '') : ($np['name'] ?? ''));
 			$accounts[] = [
 				'account' => $l['account'], 'extension' => $l['extension'],
-				'label' => $l['label'] !== '' ? $l['label'] : Util::label($accountFormat, $l['extension'], $name, $np['first'], $np['last']),
+				'label' => $l['label'] !== '' ? $l['label'] : Util::label($accountFormat, $l['extension'], $np),
 				'display_name' => $name !== '' ? $name : $l['extension'],
 				'auth' => $sip['auth'], 'user' => $sip['user'], 'secret' => $sip['secret'],
 				'server' => $sipHost, 'port' => $portFor((string) ($sip['transport'] ?? '')), 'custom' => false,
@@ -372,7 +378,6 @@ class ConfigBuilder
 		}
 
 		// Keys with resolved values and labels
-		$labelFormat = (string) ($s['label_format'] ?? '{name}');
 		$featureNames = [];
 		foreach ($this->pbx->featureCodes() as $f) {
 			$featureNames[$f['code']] = preg_replace('/^\d+:\s*/', '', preg_replace('/\s*\(temp\)$/', '', $f['description']));
@@ -392,11 +397,11 @@ class ConfigBuilder
 				$value = str_replace('{ext}', $primaryExt, (string) $k['value']);
 				$label = (string) $k['label'];
 				if ($label === '') {
-					$np = $this->pbx->nameParts($value, $nameSource);
+					$np = $this->pbx->nameParts($value);
 					if ($k['type'] === 'line') {
 						$label = $accountLabels[$k['account']] ?? '';
 					} elseif ($np !== null) {
-						$label = Util::label($labelFormat, $value, $np['name'], $np['first'], $np['last']);
+						$label = Util::label($labelFormat, $value, $np);
 					} elseif (isset($featureNames[$value])) {
 						$label = $featureNames[$value];
 					} elseif (isset($ringGroupNames[$value]) && $k['type'] !== 'line') {

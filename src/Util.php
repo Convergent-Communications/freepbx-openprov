@@ -111,20 +111,40 @@ final class Util
 		return mb_substr($s, 0, $max, 'UTF-8');
 	}
 
-	/** Expand a label format: {name} {first} {last} {ext}. */
-	public static function label(string $format, string $ext, string $name, ?string $first = null, ?string $last = null): string
+	/**
+	 * Expand a label format. {name} {first} {last}: the extension's display
+	 * name; {user_name} {user_first} {user_last}: User Management's display /
+	 * first / last name (falling back to the extension's); {ext}: the number.
+	 */
+	public static function label(string $format, string $ext, array $parts): string
 	{
-		$name = trim($name);
-		$parts = preg_split('/\s+/', $name) ?: [];
-		$first = $first ?? ($parts[0] ?? '');
-		$last = $last ?? (count($parts) > 1 ? end($parts) : '');
+		$v = fn(string $k) => trim((string) ($parts[$k] ?? ''));
+		$name = $v('name');
+		$words = preg_split('/\s+/', $name) ?: [];
+		$first = $v('first') !== '' ? $v('first') : ($words[0] ?? '');
+		$last = $v('last') !== '' ? $v('last') : (count($words) > 1 ? end($words) : '');
+		$uName = $v('user_name') !== '' ? $v('user_name') : $name;
+		$uFirst = $v('user_first') !== '' ? $v('user_first') : $first;
+		$uLast = $v('user_last') !== '' ? $v('user_last') : $last;
 		$out = strtr($format, [
 			'{name}' => $name !== '' ? $name : $ext,
 			'{first}' => $first !== '' ? $first : $ext,
 			'{last}' => $last !== '' ? $last : ($first !== '' ? $first : $ext),
+			'{user_name}' => $uName !== '' ? $uName : $ext,
+			'{user_first}' => $uFirst !== '' ? $uFirst : $ext,
+			'{user_last}' => $uLast !== '' ? $uLast : ($uFirst !== '' ? $uFirst : $ext),
 			'{ext}' => $ext,
 		]);
 		return trim(preg_replace('/\s+/', ' ', $out));
+	}
+
+	/**
+	 * 0.4 and earlier: setting name_source = 'user' made {name}/{first}/{last}
+	 * mean the User Management names. Those are now {user_*} tokens.
+	 */
+	public static function userNameFormat(string $format): string
+	{
+		return strtr($format, ['{name}' => '{user_name}', '{first}' => '{user_first}', '{last}' => '{user_last}']);
 	}
 
 	/** Constant-time string compare that tolerates empty strings. */

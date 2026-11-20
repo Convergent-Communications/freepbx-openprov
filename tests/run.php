@@ -338,10 +338,16 @@ $tests['util: mac normalisation'] = function () {
 };
 
 $tests['util: label formats'] = function () {
-	eq('Alice', Util::label('{first}', '201', 'Alice Smith'));
-	eq('201 Alice Smith', Util::label('{ext} {name}', '201', 'Alice Smith'));
-	eq('201', Util::label('{name}', '201', ''));
-	eq('Smith', Util::label('{last}', '201', 'Alice Smith'));
+	$p = ['name' => 'Alice Smith'];
+	eq('Alice', Util::label('{first}', '201', $p));
+	eq('201 Alice Smith', Util::label('{ext} {name}', '201', $p));
+	eq('201', Util::label('{name}', '201', ['name' => '']));
+	eq('Smith', Util::label('{last}', '201', $p));
+	eq('Alice Smith', Util::label('{user_name}', '201', $p), 'no User Management user: the extension name');
+	$u = $p + ['user_name' => 'Dr. A. Smith', 'user_first' => 'Alicia', 'user_last' => ''];
+	eq('Dr. A. Smith', Util::label('{user_name}', '201', $u));
+	eq('Alicia Smith', Util::label('{user_first} {user_last}', '201', $u));
+	eq('{user_name} {user_first} {user_last}', Util::userNameFormat('{name} {first} {last}'));
 };
 
 $tests['util: raw key parsing ignores junk and keeps repeated keys'] = function () {
@@ -951,14 +957,64 @@ $tests['labels: names from the extension or from User Management'] = function ()
 	$w->pbx->userman['201'] = ['uid' => 2, 'username' => 'alice', 'fname' => 'Alicia', 'lname' => 'Smythe', 'displayname' => 'Dr. Alicia Smythe', 'email' => ''];
 	phone($w, ['keys' => [['position' => 2, 'type' => 'blf', 'value' => '201'], ['position' => 3, 'type' => 'blf', 'value' => '202']]]);
 	$cfg = fn() => kv($w->builder->render($w->store->deviceByMac(MAC))['text']);
+	$fmt = fn($f) => $w->svc->saveTemplate(['id' => $w->svc->getTemplate('Base')['id'], 'settings' => ['label_format' => $f]]);
 	eq('Alice', $cfg()['linekey.2.label'], 'default: extension display name ({first} from the Base template)');
-	$w->svc->saveTemplate(['id' => $w->svc->getTemplate('Base')['id'], 'settings' => ['label_format' => '{first}', 'name_source' => 'user']]);
+	$fmt('{user_first}');
 	eq('Alicia', $cfg()['linekey.2.label'], 'User Management first name');
 	eq('Bob', $cfg()['linekey.3.label'], 'no User Management user: falls back to the extension');
-	$w->svc->saveTemplate(['id' => $w->svc->getTemplate('Base')['id'], 'settings' => ['label_format' => '{name}', 'name_source' => 'user']]);
-	eq('Dr. Alicia Smythe', $cfg()['linekey.2.label']);
+	$fmt('{user_name}');
+	eq('Dr. Alicia Smythe', $cfg()['linekey.2.label'], 'User Management display name');
+	$fmt('{ext} {user_name}');
+	eq('201 Dr. Alicia Smythe', $cfg()['linekey.2.label']);
+	$fmt('{name}');
+	eq('Alice Smith', $cfg()['linekey.2.label'], '{name} is always the extension display name');
+	$fmt('{user_name}');
 	$w->pbx->userman['201']['displayname'] = '';
 	eq('Alicia Smythe', $cfg()['linekey.2.label'], 'no display name: first + last');
+	throws(fn() => $w->svc->saveTemplate(['id' => $w->svc->getTemplate('Base')['id'], 'settings' => ['label_format' => '{bogus}']]), 'Invalid value');
+};
+
+$tests['labels: name_source from 0.4 becomes User Management tokens'] = function () {
+	$w = world();
+	$w->pbx->userman['201'] = ['uid' => 2, 'username' => 'alice', 'fname' => 'Alicia', 'lname' => 'Smythe', 'displayname' => 'Dr. Alicia Smythe', 'email' => ''];
+	phone($w, ['keys' => [['position' => 2, 'type' => 'blf', 'value' => '201']]]);
+	$cfg = fn() => kv($w->builder->render($w->store->deviceByMac(MAC))['text']);
+	$base = $w->svc->getTemplate('Base');
+	// An old export / API client still sending name_source.
+	$t = $w->svc->saveTemplate(['id' => $base['id'], 'settings' => ['label_format' => '{first}', 'name_source' => 'user']]);
+	eq('{user_first}', $t['settings']['label_format']);
+	ok(!isset($t['settings']['name_source']), 'name_source dropped');
+	eq('Alicia', $cfg()['linekey.2.label']);
+
+	// Stored 0.4 data: a parent template with name_source = user and the
+	// default label format; a child template overriding label_format; a phone
+	// with its own account_label_format.
+	$w->store->saveTemplate(['id' => $base['id'], 'name' => 'Base', 'settings' => ['name_source' => 'user']]);
+	$child = $w->store->saveTemplate(['name' => 'Child', 'parent_id' => $base['id'], 'settings' => ['label_format' => '{first} {last}']]);
+	$other = $w->store->saveTemplate(['name' => 'Other', 'settings' => ['label_format' => '{first}']]);
+	$d = $w->store->deviceByMac(MAC);
+	$d['template_id'] = $child;
+	$d['settings'] = ['account_label_format' => '{ext} {name}'];
+	$w->store->saveDevice($d);
+	eq('Alicia Smythe', $cfg()['linekey.2.label'], 'unmigrated name_source still renders');
+	$changed = $w->svc->migrateNameSource();
+	eq(['template Base', 'template Child', 'phone ' . ($d['name'] ?: $d['mac'])], $changed);
+	eq(['label_format' => '{user_name}'], $w->store->template($base['id'])['settings']);
+	eq(['label_format' => '{user_first} {user_last}'], $w->store->template($child)['settings']);
+	eq(['label_format' => '{first}'], $w->store->template($other)['settings'], 'untouched');
+	eq(['account_label_format' => '{ext} {user_name}'], $w->store->deviceByMac(MAC)['settings']);
+	eq('Alicia Smythe', $cfg()['linekey.2.label'], 'same label after migrating');
+	eq([], $w->svc->migrateNameSource(), 'runs once');
+};
+
+$tests['caller ID source: PAI/RPID by default, per template'] = function () {
+	$w = world();
+	phone($w);
+	$cfg = fn() => kv($w->builder->render($w->store->deviceByMac(MAC))['text']);
+	eq('4', $cfg()['account.1.cid_source'], 'default 4 (PAI, RPID, From) so transfers update the name');
+	$w->svc->saveTemplate(['id' => $w->svc->getTemplate('Base')['id'], 'settings' => ['label_format' => '{first}', 'cid_source' => '0']]);
+	eq('0', $cfg()['account.1.cid_source']);
+	throws(fn() => $w->svc->saveTemplate(['id' => $w->svc->getTemplate('Base')['id'], 'settings' => ['cid_source' => '9']]), 'Invalid value');
 };
 
 $tests['admin password: shared by default, per-device when enabled, overrides win'] = function () {

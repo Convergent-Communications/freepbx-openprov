@@ -189,6 +189,13 @@ class Openprov extends \FreePBX_Helpers implements \BMO
 			out('OpenProv: could not register the sync job: ' . $e->getMessage());
 		}
 		$this->migrateSettings();
+		try {
+			if ($changed = $this->service()->migrateNameSource()) {
+				out('OpenProv: "Names on keys come from" is now part of the label formats; updated ' . implode(', ', $changed));
+			}
+		} catch (\Throwable $e) {
+			out('OpenProv: could not migrate the label settings: ' . $e->getMessage());
+		}
 		// Phones are served at /openprov/ on FreePBX's own web server. Nothing
 		// here writes Apache configuration (DESIGN.md D3).
 		[, $msg] = $this->webInstall();

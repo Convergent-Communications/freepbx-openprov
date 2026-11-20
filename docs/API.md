@@ -74,7 +74,7 @@ arguments can be JSON (`devices='["c4fc22a1b2c3"]'`).
 - **`bank`:** `line` or `exp1`–`exp6` (expansion modules).
 - **`type`:** a semantic type from `keytypes`. `none` blanks a template key on a device. `yealink:NN` passes a raw Yealink DSS code.
 - **`value`:** an extension, number, feature code or URL. `{ext}` is replaced with the phone's first local extension, so `*21{ext}` is that user's follow-me toggle.
-- **`label`:** leave it empty to follow the PBX. Extensions use the person's display name in the template's `label_format`. Feature codes use the FreePBX feature name (for example "Main hours"). Park slots show "Park 71".
+- **`label`:** leave it empty to follow the PBX. Extensions use the template's `label_format`: `{name}`/`{first}`/`{last}` from the extension's display name, `{user_name}`/`{user_first}`/`{user_last}` from the User Management user whose default extension it is, `{ext}` for the number. (0.4's `name_source` setting is gone; sending `name_source: user` still works and is converted to the `{user_*}` tokens.) Feature codes use the FreePBX feature name (for example "Main hours"). Park slots show "Park 71".
 
 ## Updating phones
 

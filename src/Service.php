@@ -8,7 +8,7 @@ namespace FreePBX\modules\Openprov;
  */
 class Service
 {
-	public const VERSION = '0.4.0';
+	public const VERSION = '0.4.1';
 	private bool $deferSync = false;
 
 	public function __construct(
@@ -2056,12 +2056,97 @@ class Service
 
 	// ---- validation helpers -------------------------------------------------
 
+	/** Label settings that took names from name_source (0.4 and earlier). */
+	private const NAME_FORMATS = ['label_format' => '{name}', 'account_label_format' => '{ext}'];
+
+	/**
+	 * Settings from 0.4 and earlier (an old export, an API client): drop
+	 * name_source and, when it was 'user', write this level's label formats
+	 * with User Management tokens instead.
+	 */
+	private static function legacyNameSource(array $settings): array
+	{
+		if (!array_key_exists('name_source', $settings)) {
+			return $settings;
+		}
+		if ((string) $settings['name_source'] === 'user') {
+			foreach (self::NAME_FORMATS as $k => $default) {
+				$settings[$k] = Util::userNameFormat((string) (($settings[$k] ?? '') !== '' ? $settings[$k] : $default));
+			}
+		}
+		unset($settings['name_source']);
+		return $settings;
+	}
+
+	/**
+	 * One-time upgrade from 0.4: the setting name_source is gone. Where it
+	 * was 'user' (on a template, a parent template or the phone), the label
+	 * formats are rewritten with {user_name}/{user_first}/{user_last} so
+	 * every phone keeps its labels. A level gets its own format only where
+	 * it already had one or the inherited one would now differ. Returns the
+	 * names of the templates and phones changed.
+	 */
+	public function migrateNameSource(): array
+	{
+		$defaults = fn(string $brand) => array_intersect_key($this->catalog->schemaDefaults($brand), self::NAME_FORMATS) + self::NAME_FORMATS;
+		// Effective formats after migration, from the stored (old) data.
+		$converted = function (array $s): array {
+			$out = [];
+			foreach (self::NAME_FORMATS as $k => $d) {
+				$v = (string) ($s[$k] ?? $d);
+				$out[$k] = ($s['name_source'] ?? '') === 'user' ? Util::userNameFormat($v) : $v;
+			}
+			return $out;
+		};
+		$chainSettings = function (?int $tplId, string $brand): array {
+			$s = $this->catalog->schemaDefaults($brand);
+			foreach ($this->builder->templateChain($tplId) as $t) {
+				$s = array_merge($s, array_map('strval', $t['settings']));
+			}
+			return $s;
+		};
+		$plan = [];
+		foreach ($this->store->templates() as $t) {
+			if (!empty($t['unreadable'])) {
+				continue;
+			}
+			$parent = $t['parent_id'] ? $converted($chainSettings($t['parent_id'], $t['brand'])) : $defaults($t['brand']);
+			$plan[] = ['template', $t, $converted($chainSettings($t['id'], $t['brand'])), $parent];
+		}
+		foreach ($this->store->devices() as $d) {
+			if (!empty($d['unreadable'])) {
+				continue;
+			}
+			$inherited = $chainSettings($d['template_id'], $d['brand']);
+			$plan[] = ['device', $d, $converted(array_merge($inherited, array_map('strval', $d['settings']))), $converted($inherited)];
+		}
+		$changed = [];
+		foreach ($plan as [$kind, $row, $want, $inherited]) {
+			$own = $row['settings'];
+			$new = $own;
+			unset($new['name_source']);
+			foreach (self::NAME_FORMATS as $k => $d) {
+				if ((isset($own[$k]) && (string) $own[$k] !== '') || $want[$k] !== $inherited[$k]) {
+					$new[$k] = $want[$k];
+				}
+			}
+			if ($new == $own) {
+				continue;
+			}
+			$row['settings'] = $new;
+			$kind === 'template' ? $this->store->saveTemplate($row) : $this->store->saveDevice($row);
+			$changed[] = $kind === 'template' ? "template {$row['name']}" : 'phone ' . ($row['name'] ?: $row['mac']);
+		}
+		return $changed;
+	}
+
 	private function cleanSettings(array $settings, string $brand, bool $device = false): array
 	{
 		$schema = [];
 		foreach ($this->catalog->schema($brand) as $s) {
 			$schema[$s['id']] = $s;
 		}
+		$settings = self::legacyNameSource($settings);
 		$out = [];
 		foreach ($settings as $k => $v) {
 			if ($device && $k === 'expansion_modules') {

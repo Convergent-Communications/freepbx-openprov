@@ -143,28 +143,28 @@ class Pbx
 	}
 
 	/**
-	 * Name parts for labels: ['name', 'first', 'last'] from the extension's
-	 * display name ('extension') or from User Management ('user': display
-	 * name / first / last name, each falling back to the extension's).
-	 * Null when the extension doesn't exist.
+	 * Name parts for labels: 'name', 'first', 'last' from the extension's
+	 * display name, and 'user_name', 'user_first', 'user_last' from the User
+	 * Management user whose default extension it is (display name / first /
+	 * last name, each falling back to the extension's). Null when the
+	 * extension doesn't exist.
 	 */
-	public function nameParts(string $ext, string $source = 'extension'): ?array
+	public function nameParts(string $ext): ?array
 	{
 		$name = $this->displayName($ext);
 		if ($name === null) {
 			return null;
 		}
-		$words = preg_split('/\s+/', trim($name)) ?: [];
-		$parts = ['name' => trim($name), 'first' => $words[0] ?? '', 'last' => count($words) > 1 ? end($words) : ''];
-		if ($source === 'user' && ($u = $this->userFor($ext))) {
-			$full = trim($u['fname'] . ' ' . $u['lname']);
-			$parts = [
-				'name' => $u['displayname'] !== '' ? $u['displayname'] : ($full !== '' ? $full : $parts['name']),
-				'first' => $u['fname'] !== '' ? $u['fname'] : $parts['first'],
-				'last' => $u['lname'] !== '' ? $u['lname'] : $parts['last'],
-			];
-		}
-		return $parts;
+		$name = trim($name);
+		$words = preg_split('/\s+/', $name) ?: [];
+		$parts = ['name' => $name, 'first' => $words[0] ?? '', 'last' => count($words) > 1 ? end($words) : ''];
+		$u = $this->userFor($ext);
+		$full = $u ? trim($u['fname'] . ' ' . $u['lname']) : '';
+		return $parts + [
+			'user_name' => $u && $u['displayname'] !== '' ? $u['displayname'] : ($full !== '' ? $full : $parts['name']),
+			'user_first' => $u && $u['fname'] !== '' ? $u['fname'] : $parts['first'],
+			'user_last' => $u && $u['lname'] !== '' ? $u['lname'] : $parts['last'],
+		];
 	}
 
 	/** SIP credentials for a device (extension). */

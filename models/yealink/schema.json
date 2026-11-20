@@ -185,6 +185,44 @@
    }
   },
   {
+   "id": "cid_source",
+   "label": "Caller ID source",
+   "group": "SIP",
+   "type": "select",
+   "default": "4",
+   "options": [
+    {
+     "value": "0",
+     "label": "From header"
+    },
+    {
+     "value": "1",
+     "label": "PAI"
+    },
+    {
+     "value": "2",
+     "label": "PAI, then From"
+    },
+    {
+     "value": "3",
+     "label": "RPID, then PAI, then From"
+    },
+    {
+     "value": "4",
+     "label": "PAI, then RPID, then From"
+    },
+    {
+     "value": "5",
+     "label": "RPID, then From"
+    }
+   ],
+   "perAccount": true,
+   "keys": {
+    "account.{account}.cid_source": "{value}"
+   },
+   "help": "Which SIP header the phone takes the other party's name and number from. From alone never updates after a transfer; the PAI/RPID choices show the transferred-to party (FreePBX sends both)."
+  },
+  {
    "id": "rport",
    "label": "NAT: request rport (RFC 3581)",
    "group": "SIP",
@@ -405,58 +443,59 @@
    }
   },
   {
-   "id": "name_source",
-   "label": "Names on keys come from",
-   "group": "Display",
-   "type": "select",
-   "default": "extension",
-   "computed": true,
-   "options": [
-    {
-     "value": "extension",
-     "label": "Extension display name"
-    },
-    {
-     "value": "user",
-     "label": "User Management (display / first / last name)"
-    }
-   ],
-   "help": "Where key and line labels get people's names. User Management uses the user whose default extension it is: display name for {name}, first and last name for {first}/{last}; anything empty falls back to the extension's display name."
-  },
-  {
    "id": "label_format",
-   "label": "Key label format",
+   "label": "BLF / speed-dial key labels",
    "group": "Display",
    "type": "select",
    "default": "{name}",
    "options": [
     {
      "value": "{name}",
-     "label": "Full name"
+     "label": "Extension display name"
     },
     {
      "value": "{first}",
-     "label": "First name"
+     "label": "Extension display name, first word"
     },
     {
      "value": "{first} {last}",
-     "label": "First Last"
+     "label": "Extension display name, first + last word"
+    },
+    {
+     "value": "{user_name}",
+     "label": "User Management display name"
+    },
+    {
+     "value": "{user_first}",
+     "label": "User Management first name"
+    },
+    {
+     "value": "{user_first} {user_last}",
+     "label": "User Management first + last name"
     },
     {
      "value": "{ext}",
-     "label": "Extension"
+     "label": "Extension number"
     },
     {
      "value": "{ext} {name}",
-     "label": "Ext + name"
+     "label": "Number + extension display name"
     },
     {
      "value": "{name} {ext}",
-     "label": "Name + ext"
+     "label": "Extension display name + number"
+    },
+    {
+     "value": "{ext} {user_name}",
+     "label": "Number + User Management display name"
+    },
+    {
+     "value": "{user_name} {ext}",
+     "label": "User Management display name + number"
     }
    ],
    "computed": true,
-   "help": "Used for BLF/speed-dial keys without a fixed label; labels follow user display-name changes automatically."
+   "help": "For BLF/speed-dial keys without a fixed label; labels follow name changes automatically. Extension display name = the name in Applications → Extensions. User Management = the user whose default extension it is (Admin → User Management); a blank User Management name falls back to the extension's display name."
   },
   {
    "id": "account_label_format",
@@ -467,18 +506,27 @@
    "options": [
     {
      "value": "{ext}",
-     "label": "Extension"
+     "label": "Extension number"
     },
     {
      "value": "{name}",
-     "label": "Name"
+     "label": "Extension display name"
+    },
+    {
+     "value": "{user_name}",
+     "label": "User Management display name"
     },
     {
      "value": "{ext} {name}",
-     "label": "Ext + name"
+     "label": "Number + extension display name"
+    },
+    {
+     "value": "{ext} {user_name}",
+     "label": "Number + User Management display name"
     }
    ],
-   "computed": true
+   "computed": true,
+   "help": "Label of the phone's own line keys (when the line has no fixed label). User Management = the user whose default extension it is; blank falls back to the extension's display name."
   },
   {
    "id": "label_length",

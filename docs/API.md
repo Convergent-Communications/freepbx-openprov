@@ -22,6 +22,7 @@ arguments can be JSON (`devices='["c4fc22a1b2c3"]'`).
 | Action | Arguments | Notes |
 |---|---|---|
 | `info` | | Version, web server status, counts, bootstrap URL |
+| `lookups` | | `models`, `schema`, `keytypes`, `targets`, `extensions`, `templates`, `assets`, `vpn` (clients), `builtin` (ringtones) and `phonebooks` in one call (the GUI's editors load these together) |
 | `settings.get` | `reveal?` | Secrets are masked unless `reveal=true` |
 | `settings.set` | `{setting: value}` | See the Settings tab for the list |
 | `models` | `brand?` | Phone model catalog (`models/<brand>/*.json`) |

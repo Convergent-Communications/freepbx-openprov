@@ -9,7 +9,7 @@ class Api
 {
 	/** Actions that only read (GraphQL read scope; never checked against the dashboard policy). */
 	public const READ_ONLY = [
-		'info', 'settings.get', 'models', 'schema', 'keytypes', 'targets', 'extensions', 'phonebooks', 'vpn.clients', 'vpn.expiring', 'vpn.rebuild-check',
+		'info', 'lookups', 'settings.get', 'models', 'schema', 'keytypes', 'targets', 'extensions', 'phonebooks', 'vpn.clients', 'vpn.expiring', 'vpn.rebuild-check',
 		'templates.list', 'template.get', 'devices.list', 'device.get', 'render', 'devices.showing', 'devices.forExtension',
 		'assets.list', 'events', 'discovered', 'export.csv', 'web.status', 'web.check',
 		'dashboard.policy', 'features.list', 'device.sync', 'ringtones.builtin', 'extension.get',
@@ -28,6 +28,7 @@ class Api
 	{
 		return [
 			'info' => 'Module version, web server status and counts',
+			'lookups' => 'models, schema, keytypes, targets, extensions, templates, assets, vpn (clients), builtin (ringtones) and phonebooks in one call',
 			'settings.get' => '{reveal?: bool}',
 			'settings.set' => '{<setting>: value, ...}',
 			'models' => '{brand?}',
@@ -135,6 +136,7 @@ class Api
 
 		switch ($action) {
 			case 'info': return $s->info();
+			case 'lookups': return $s->lookups();
 			case 'settings.get': return $s->getSettings($bool('reveal'));
 			case 'settings.set': return $s->setSettings($a);
 			case 'models': return $s->models($a['brand'] ?? null);

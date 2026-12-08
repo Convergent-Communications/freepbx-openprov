@@ -284,12 +284,18 @@ class Settings
 		return $h !== '' ? $h : self::detectIp();
 	}
 
+	/** Detected once per PHP process: every URL in every phone's config asks for it. */
+	private static ?string $detected = null;
+
 	public static function detectIp(): string
 	{
+		if (self::$detected !== null) {
+			return self::$detected;
+		}
 		$out = @shell_exec("ip -4 route get 1.1.1.1 2>/dev/null");
 		if ($out && preg_match('/\bsrc\s+(\d+\.\d+\.\d+\.\d+)/', $out, $m)) {
-			return $m[1];
+			return self::$detected = $m[1];
 		}
-		return gethostbyname(gethostname()) ?: '127.0.0.1';
+		return self::$detected = gethostbyname(gethostname()) ?: '127.0.0.1';
 	}
 }

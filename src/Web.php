@@ -141,14 +141,19 @@ class Web
 		}
 	}
 
-	public function status(): array
+	/**
+	 * $service: also ask pm2 whether OpenProv's HTTPS service runs. That
+	 * starts a pm2 (node) process, about a quarter of a second, so the admin
+	 * page's header, which never shows it, leaves it out.
+	 */
+	public function status(bool $service = true): array
 	{
 		return [
 			'path' => self::PATH . '/',
 			'published' => $this->published(),
 			'link' => $this->link(),
 			'https' => $this->settings->webState(),
-			'service' => $this->service ? ['online' => $this->service->online(), 'reported' => $this->service->reported()] : null,
+			'service' => $this->service && $service ? ['online' => $this->service->online(), 'reported' => $this->service->reported()] : null,
 			'legacy' => $this->legacy(),
 			'command' => self::COMMAND,
 		];

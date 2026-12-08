@@ -42,6 +42,40 @@ class Service
 		];
 	}
 
+	/**
+	 * What the admin page itself renders before its script runs: the header's
+	 * web server warnings and the bootstrap URL. Nothing that costs per phone
+	 * (info()'s vpn_rebuild renders every VPN phone) or starts a process.
+	 */
+	public function pageInfo(): array
+	{
+		return [
+			'version' => self::VERSION,
+			'web' => $this->web->status(false),
+			'bootstrap_url' => $this->builder->baseUrl($this->builder->defaultNetwork()),
+		];
+	}
+
+	/**
+	 * Everything the GUI's editors look up, in one request instead of one
+	 * request (and one FreePBX bootstrap) each.
+	 */
+	public function lookups(): array
+	{
+		return [
+			'models' => $this->models(),
+			'schema' => $this->schema('yealink'),
+			'keytypes' => $this->keyTypes('yealink'),
+			'targets' => $this->keyTargets(),
+			'extensions' => $this->extensions(),
+			'templates' => $this->listTemplates(),
+			'assets' => $this->listAssets(),
+			'vpn' => $this->vpnClients(),
+			'builtin' => (object) $this->builtinRingtones(),
+			'phonebooks' => $this->phonebooks(),
+		];
+	}
+
 	public function getSettings(bool $reveal = false): array
 	{
 		$s = $this->settings->all();

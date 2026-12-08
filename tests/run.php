@@ -1334,10 +1334,11 @@ $tests['vpn: a rebuilt certificate changes the profile URL (phone gets pushed th
 	ok(abs($c['caExpires'] - (time() + 730 * 86400)) < 86400, 'CA expiry');
 	$v1 = $vpn->profileVersion(6);
 	eq($v1, $vpn->profileVersion(6), 'stable');
-	[$crt2, $key2] = $mk(730, 'client6'); // System Admin regenerated the client
+	[$crt2, $key2] = $mk(100, 'client6'); // System Admin regenerated the client
 	file_put_contents("$dir/clients/sysadmin_client6.crt", $crt2);
 	file_put_contents("$dir/clients/sysadmin_client6.key", $key2);
 	ok($vpn->profileVersion(6) !== $v1, 'new certificate, new profile version');
+	ok(abs($vpn->clients()[6]['expires'] - (time() + 100 * 86400)) < 86400, 'parsed dates are cached by content: a new certificate is read again');
 	eq(null, $vpn->profileVersion(9), 'no files, no version');
 	exec('rm -rf ' . escapeshellarg($dir));
 

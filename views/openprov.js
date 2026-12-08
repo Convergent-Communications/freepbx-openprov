@@ -73,14 +73,14 @@
 		}
 	}
 
-	// Shared lookups, loaded once.
-	const cache = {};
+	// Shared lookups, loaded once, in one request (each request is a whole
+	// FreePBX bootstrap). info starts with what the page was rendered with.
+	const cache = { info: { bootstrap_url: app.dataset.bootstrapUrl || '' } };
+	let pending = null;
 	async function lookups() {
 		if (!cache.models) {
-			const [models, schema, keytypes, targets, extensions, templates, assets, vpn, builtin, phonebooks] = await Promise.all([
-				api('models'), api('schema'), api('keytypes'), api('targets'), api('extensions'), api('templates.list'), api('assets.list'), api('vpn.clients'), api('ringtones.builtin'), api('phonebooks'),
-			]);
-			Object.assign(cache, { models, schema, keytypes, targets, extensions, templates, assets, vpn, builtin, phonebooks });
+			pending ??= api('lookups').then((l) => { Object.assign(cache, l); return cache; }).finally(() => { pending = null; });
+			await pending;
 		}
 		return cache;
 	}
@@ -91,13 +91,21 @@
 	function selectTab(name) {
 		$$('[data-tab]', app).forEach((n) => n.classList.toggle('active', n.dataset.tab === name));
 	}
+	// A tab that takes more than a moment says so, instead of leaving the
+	// last tab's content up until the new one arrives.
+	let shown = 0;
+	function openTab(name) {
+		selectTab(name);
+		flash.innerHTML = '';
+		const n = ++shown;
+		const spin = setTimeout(() => { if (n === shown) main.innerHTML = '<div class="op-loading text-muted">Loading…</div>'; }, 150);
+		return tabs[name]().catch(fail).finally(() => clearTimeout(spin));
+	}
 	app.addEventListener('click', (e) => {
 		const a = e.target.closest('[data-tab]');
 		if (!a) return;
 		e.preventDefault();
-		selectTab(a.dataset.tab);
-		flash.innerHTML = '';
-		tabs[a.dataset.tab]().catch(fail);
+		openTab(a.dataset.tab);
 	});
 
 	// ---- Phones ----------------------------------------------------------------
@@ -803,7 +811,8 @@
 
 	// ---- templates -----------------------------------------------------------
 	async function templates() {
-		await refreshLookups();
+		// Only the list (with phone counts) is needed here; the editor loads the rest.
+		cache.templates = await api('templates.list');
 		const byId = Object.fromEntries(cache.templates.map((t) => [t.id, t]));
 		main.innerHTML = `
 			<div class="op-toolbar"><button class="btn btn-primary" id="op-add-tpl">Add template</button></div>
@@ -1011,7 +1020,7 @@
 		const list = await api('discovered', { days: 14 });
 		main.innerHTML = `
 			<p class="text-muted">Phones that asked this server for a configuration but are not set up yet, and Yealink phones registered to the PBX that OpenProv does not manage.
-			Point new phones at <code>${esc((await api('info')).bootstrap_url)}</code> with the bootstrap credentials from Settings (DHCP option 66 or Yealink RPS).</p>
+			Point new phones at <code>${esc(cache.info.bootstrap_url)}</code> with the bootstrap credentials from Settings (DHCP option 66 or Yealink RPS).</p>
 			<table class="table table-bordered table-striped table-sm op-table"><thead><tr><th>MAC</th><th>Model</th><th>IP</th><th>Seen</th><th>Source</th><th>Extension</th><th>Template</th><th></th></tr></thead>
 			<tbody>${list.map((p, i) => `<tr data-i="${i}"><td><code>${esc(p.mac_pretty || '?')}</code></td><td>${esc(p.model || '?')}</td><td>${esc(p.ip)}</td><td>${ago(p.last_seen)}</td><td>${esc(p.source)}</td>
 				<td><select class="form-control form-control-sm" data-adopt-ext><option value="">—</option>${cache.extensions.map((x) => `<option value="${esc(x.extension)}" ${x.extension === p.extension ? 'selected' : ''}>${esc(x.extension + ' ' + x.name)}</option>`).join('')}</select></td>
@@ -1382,5 +1391,5 @@
 	}
 
 	// ---- boot ----------------------------------------------------------------
-	api('info').then((info) => { cache.info = info; return templates(); }).catch(fail);
+	openTab('templates');
 })();

@@ -27,6 +27,9 @@ class Vpn
 		$raw = $this->option('vpnclients');
 		$list = $raw ? json_decode($raw, true) : [];
 		$out = [];
+		// Shared by every client: read once, not once per client.
+		$caExpires = $list ? $this->certExpiry($this->dir . '/sysadmin_ca.crt') : null;
+		$crlExpires = $list ? $this->crlExpiry() : null;
 		foreach ((array) $list as $id => $c) {
 			$out[(int) $id] = [
 				'id' => (int) $id,
@@ -40,10 +43,10 @@ class Vpn
 				// Certificate Manager's validity (Advanced Settings,
 				// CERT_DAYS_VAL); OpenProv only reads them.
 				'expires' => $this->certExpiry($this->clientFile((int) $id, 'crt')),
-				'caExpires' => $this->certExpiry($this->dir . '/sysadmin_ca.crt'),
+				'caExpires' => $caExpires,
 				// The server checks this CRL (crl-verify): when it passes its
 				// nextUpdate, OpenVPN refuses every client.
-				'crlExpires' => $this->crlExpiry(),
+				'crlExpires' => $crlExpires,
 			];
 		}
 		ksort($out);
@@ -136,16 +139,30 @@ class Vpn
 		return $fp === false ? null : $fp;
 	}
 
+	/**
+	 * Parsed dates by file content (sha1 => unix time|null), for this PHP
+	 * process. clients() runs for every VPN phone a page renders, and parsing
+	 * (an openssl process for the CRL) dominated the Phones tab and the page's
+	 * load time. Keyed by content, so a regenerated file is parsed again.
+	 */
+	private static array $parsed = [];
+
 	/** nextUpdate of System Admin's CRL (unix time), or null. */
 	public function crlExpiry(): ?int
 	{
-		$out = [];
-		exec('openssl crl -in ' . escapeshellarg($this->dir . '/sysadmin_crl.pem') . ' -noout -nextupdate 2>/dev/null', $out, $rc);
-		if ($rc !== 0 || !preg_match('/nextUpdate=(.+)$/', implode("\n", $out), $m)) {
+		$file = $this->dir . '/sysadmin_crl.pem';
+		$pem = @file_get_contents($file);
+		if ($pem === false) {
 			return null;
 		}
-		$t = strtotime(trim($m[1]));
-		return $t === false ? null : $t;
+		$k = 'crl:' . sha1($pem);
+		if (array_key_exists($k, self::$parsed)) {
+			return self::$parsed[$k];
+		}
+		$out = [];
+		exec('openssl crl -in ' . escapeshellarg($file) . ' -noout -nextupdate 2>/dev/null', $out, $rc);
+		$t = $rc === 0 && preg_match('/nextUpdate=(.+)$/', implode("\n", $out), $m) ? strtotime(trim($m[1])) : false;
+		return self::$parsed[$k] = $t === false ? null : $t;
 	}
 
 	/** notAfter of a PEM certificate file (unix time), or null. */
@@ -155,8 +172,12 @@ class Vpn
 		if ($pem === false) {
 			return null;
 		}
+		$k = 'crt:' . sha1($pem);
+		if (array_key_exists($k, self::$parsed)) {
+			return self::$parsed[$k];
+		}
 		$x = @openssl_x509_parse($pem);
-		return is_array($x) && isset($x['validTo_time_t']) ? (int) $x['validTo_time_t'] : null;
+		return self::$parsed[$k] = is_array($x) && isset($x['validTo_time_t']) ? (int) $x['validTo_time_t'] : null;
 	}
 
 	/**

@@ -444,7 +444,7 @@ class Openprov extends \FreePBX_Helpers implements \BMO
 	{
 		$svc = $this->service();
 		return load_view(__DIR__ . '/views/main.php', [
-			'info' => $svc->info(),
+			'info' => $svc->pageInfo(),
 		]);
 	}
 

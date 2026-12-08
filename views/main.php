@@ -2,7 +2,7 @@
 /** @var array $info */
 $web = $info['web'];
 ?>
-<div class="container-fluid openprov" id="openprov-app" data-version="<?= htmlspecialchars($info['version']) ?>">
+<div class="container-fluid openprov" id="openprov-app" data-version="<?= htmlspecialchars($info['version']) ?>" data-bootstrap-url="<?= htmlspecialchars((string) $info['bootstrap_url']) ?>">
 	<div class="op-header">
 		<h1>OpenProv <small class="text-muted">phone provisioning <?= htmlspecialchars($info['version']) ?></small></h1>
 		<?php if (!empty($web['legacy']['present'])): ?>
